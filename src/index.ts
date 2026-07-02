@@ -20,18 +20,26 @@ export default {
    * Static files (src/web/) are served via Cloudflare [assets].
    */
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const url = new URL(request.url);
+    try {
+      const url = new URL(request.url);
 
-    // Route /api/* to Hono router (strip /api prefix)
-    if (url.pathname.startsWith('/api/')) {
-      const apiUrl = new URL(request.url);
-      apiUrl.pathname = url.pathname.slice(4); // strip '/api'
-      const apiRequest = new Request(apiUrl, request);
-      return api.fetch(apiRequest, env, ctx);
+      // Route /api/* to Hono router (strip /api prefix)
+      if (url.pathname.startsWith('/api/')) {
+        const apiUrl = new URL(request.url);
+        apiUrl.pathname = url.pathname.slice(4); // strip '/api'
+        const apiRequest = new Request(apiUrl, request);
+        return api.fetch(apiRequest, env, ctx);
+      }
+
+      // Fallback: should not happen when [assets] is configured properly
+      return new Response('Not found', { status: 404 });
+    } catch (err) {
+      console.error('[worker] Unhandled fetch error:', err);
+      return new Response(JSON.stringify({ error: 'Internal server error' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
-
-    // Fallback: should not happen when [assets] is configured properly
-    return new Response('Not found', { status: 404 });
   },
 
   /**

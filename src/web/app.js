@@ -127,8 +127,13 @@ function showToast(text) {
 
 copyBtn.addEventListener('click', async () => {
   if (!inboxSelect.value) return;
-  await navigator.clipboard.writeText(inboxSelect.value);
-  showToast('📋 Copied to clipboard');
+  try {
+    await navigator.clipboard.writeText(inboxSelect.value);
+    showToast('📋 Copied to clipboard');
+  } catch (err) {
+    console.error('Copy failed:', err);
+    showToast('⚠️ Failed to copy');
+  }
 });
 
 refreshBtn.addEventListener('click', loadMessages);
@@ -139,29 +144,44 @@ deleteBtn.addEventListener('click', async () => {
   if (!inboxSelect.value) return;
   if (!confirm(`Delete inbox ${inboxSelect.value}?`)) return;
   const target = inboxSelect.value;
-  await fetchJson(`/api/inboxes/${encodeURIComponent(target)}`, { method: 'DELETE' });
-  await loadInboxes();
+  try {
+    await fetchJson(`/api/inboxes/${encodeURIComponent(target)}`, { method: 'DELETE' });
+    await loadInboxes();
+  } catch (err) {
+    console.error('Delete failed:', err);
+    showToast(`⚠️ Failed to delete inbox: ${err.message}`);
+  }
 });
 
 createCustomBtn.addEventListener('click', async () => {
   const localPart = localPartInput.value.trim();
   const domain = domainSelect.value;
-  const inbox = await fetchJson('/api/inboxes', {
-    method: 'POST',
-    body: JSON.stringify({ localPart, domain })
-  });
-  localPartInput.value = '';
-  await loadInboxes(inbox.address);
+  try {
+    const inbox = await fetchJson('/api/inboxes', {
+      method: 'POST',
+      body: JSON.stringify({ localPart, domain })
+    });
+    localPartInput.value = '';
+    await loadInboxes(inbox.address);
+  } catch (err) {
+    console.error('Create inbox failed:', err);
+    showToast(`⚠️ Failed to create inbox: ${err.message}`);
+  }
 });
 
 createRandomBtn.addEventListener('click', async () => {
   const domain = domainSelect.value;
-  const inbox = await fetchJson('/api/inboxes', {
-    method: 'POST',
-    body: JSON.stringify({ domain })
-  });
-  localPartInput.value = '';
-  await loadInboxes(inbox.address);
+  try {
+    const inbox = await fetchJson('/api/inboxes', {
+      method: 'POST',
+      body: JSON.stringify({ domain })
+    });
+    localPartInput.value = '';
+    await loadInboxes(inbox.address);
+  } catch (err) {
+    console.error('Create random inbox failed:', err);
+    showToast(`⚠️ Failed to create inbox: ${err.message}`);
+  }
 });
 
 Promise.all([loadConfig(), ensureSession()]).then(() => loadInboxes()).catch((err) => {

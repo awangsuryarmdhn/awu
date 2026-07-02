@@ -46,7 +46,8 @@ export async function handleEmail(message: ForwardableEmailMessage, env: EmailHa
 
     console.log(`[email] Stored message ${msgId} for ${to}`);
   } catch (err) {
-    console.error(`[email] Failed to process email for ${to}:`, err);
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error(`[email] Failed to process email from=${from} to=${to}: ${detail}`, err);
     // Don't throw — we don't want to bounce; just log
   }
 }
