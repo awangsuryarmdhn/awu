@@ -14,6 +14,12 @@ const messageList = document.getElementById('messageList');
 const appTitle = document.getElementById('appTitle');
 const appSubtitle = document.getElementById('appSubtitle');
 
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.appendChild(document.createTextNode(str));
+  return div.innerHTML;
+}
+
 let appConfig = {
   appName: 'Tempik',
   mailDomain: 'example.com',
@@ -109,9 +115,9 @@ async function loadMessages() {
 
   messageList.innerHTML = messages.map((msg) => `
     <div class="message-item">
-      <div class="message-meta">From: ${msg.from_address} • ${new Date(msg.received_at).toLocaleString()}</div>
-      <strong>${msg.subject}</strong>
-      <p>${msg.body}</p>
+      <div class="message-meta">From: ${escapeHtml(msg.from_address)} • ${escapeHtml(new Date(msg.received_at).toLocaleString())}</div>
+      <strong>${escapeHtml(msg.subject)}</strong>
+      <p>${escapeHtml(msg.body)}</p>
     </div>
   `).join('');
 }
@@ -166,5 +172,5 @@ createRandomBtn.addEventListener('click', async () => {
 
 Promise.all([loadConfig(), ensureSession()]).then(() => loadInboxes()).catch((err) => {
   console.error(err);
-  messageList.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">Connection error</div><div class="sub">${err.message}</div></div>`;
+  messageList.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">Connection error</div><div class="sub">${escapeHtml(err.message)}</div></div>`;
 });

@@ -7,6 +7,20 @@ export interface EmailHandlerEnv {
   MAIL_DOMAIN: string;
 }
 
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/p>/gi, '\n\n')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .trim();
+}
+
 /**
  * Handles inbound email via Cloudflare Email Worker.
  * Called for every email received at any @<MAIL_DOMAIN> address.
@@ -24,7 +38,9 @@ export async function handleEmail(message: ForwardableEmailMessage, env: EmailHa
     const parsed = await parser.parse(rawStream);
 
     const subject = parsed.subject || '(no subject)';
-    const body = parsed.text?.trim() || parsed.html || '';
+    const rawBody = parsed.text?.trim() || '';
+    // Only use plain text; discard raw HTML to prevent stored XSS
+    const body = rawBody || stripHtmlTags(parsed.html || '');
 
     const db = env.DB;
 
