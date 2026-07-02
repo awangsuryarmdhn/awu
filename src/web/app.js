@@ -23,6 +23,17 @@ let appConfig = {
 const SESSION_KEY = 'tempik_session_id';
 let sessionId = localStorage.getItem(SESSION_KEY) || '';
 
+function renderEmptyState(icon, title, sub) {
+  return `<div class="empty-state"><div class="icon">${icon}</div><div class="title">${title}</div><div class="sub">${sub}</div></div>`;
+}
+
+function createOption(value, text) {
+  const opt = document.createElement('option');
+  opt.value = value;
+  opt.textContent = text;
+  return opt;
+}
+
 async function fetchJson(url, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
@@ -52,10 +63,7 @@ async function loadConfig() {
   const domains = appConfig.mailDomains || [appConfig.mailDomain];
   domainSelect.innerHTML = '';
   domains.forEach((d) => {
-    const opt = document.createElement('option');
-    opt.value = d;
-    opt.textContent = `@${d}`;
-    domainSelect.appendChild(opt);
+    domainSelect.appendChild(createOption(d, `@${d}`));
   });
   if (domains.length <= 1) domainSelect.style.display = 'none';
 }
@@ -71,21 +79,15 @@ async function loadInboxes(selectedAddress) {
   inboxSelect.innerHTML = '';
 
   if (!inboxes.length) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = 'Belum ada inbox';
-    inboxSelect.appendChild(opt);
+    inboxSelect.appendChild(createOption('', 'Belum ada inbox'));
     currentInbox.textContent = 'No inbox selected';
-    messageList.innerHTML = '<div class="empty-state"><div class="icon">📬</div><div class="title">No inboxes yet</div><div class="sub">Click <b>New</b> to create a disposable email address.</div></div>';
+    messageList.innerHTML = renderEmptyState('📬', 'No inboxes yet', 'Click <b>New</b> to create a disposable email address.');
     messageCount.textContent = '0 messages';
     return;
   }
 
   inboxes.forEach((inbox) => {
-    const opt = document.createElement('option');
-    opt.value = inbox.address;
-    opt.textContent = inbox.address;
-    inboxSelect.appendChild(opt);
+    inboxSelect.appendChild(createOption(inbox.address, inbox.address));
   });
 
   inboxSelect.value = selectedAddress && inboxes.some((x) => x.address === selectedAddress)
@@ -103,7 +105,7 @@ async function loadMessages() {
   messageCount.textContent = `${messages.length} messages`;
 
   if (!messages.length) {
-    messageList.innerHTML = '<div class="empty-state"><div class="icon">✉️</div><div class="title">Inbox empty</div><div class="sub">Emails sent to this address will appear here.</div></div>';
+    messageList.innerHTML = renderEmptyState('✉️', 'Inbox empty', 'Emails sent to this address will appear here.');
     return;
   }
 
@@ -143,28 +145,21 @@ deleteBtn.addEventListener('click', async () => {
   await loadInboxes();
 });
 
-createCustomBtn.addEventListener('click', async () => {
-  const localPart = localPartInput.value.trim();
+async function createInboxWithOptions(localPart) {
   const domain = domainSelect.value;
+  const payload = localPart ? { localPart, domain } : { domain };
   const inbox = await fetchJson('/api/inboxes', {
     method: 'POST',
-    body: JSON.stringify({ localPart, domain })
+    body: JSON.stringify(payload)
   });
   localPartInput.value = '';
   await loadInboxes(inbox.address);
-});
+}
 
-createRandomBtn.addEventListener('click', async () => {
-  const domain = domainSelect.value;
-  const inbox = await fetchJson('/api/inboxes', {
-    method: 'POST',
-    body: JSON.stringify({ domain })
-  });
-  localPartInput.value = '';
-  await loadInboxes(inbox.address);
-});
+createCustomBtn.addEventListener('click', () => createInboxWithOptions(localPartInput.value.trim()));
+createRandomBtn.addEventListener('click', () => createInboxWithOptions(null));
 
 Promise.all([loadConfig(), ensureSession()]).then(() => loadInboxes()).catch((err) => {
   console.error(err);
-  messageList.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">Connection error</div><div class="sub">${err.message}</div></div>`;
+  messageList.innerHTML = renderEmptyState('⚠️', 'Connection error', err.message);
 });

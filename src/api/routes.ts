@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import type { MiddlewareHandler } from 'hono';
 import type { D1Database } from '@cloudflare/workers-types';
 import {
   getInbox,
@@ -28,20 +29,24 @@ function defaultDomain(env: ApiEnv): string {
   return getDomains(env)[0] || 'example.com';
 }
 
-function sessionId(c: any): string | null {
+function getSessionId(c: any): string | null {
   return (c.req.header('x-session-id') || '').trim() || null;
 }
 
-function requireSession(c: any): string {
-  const sid = sessionId(c);
-  if (!sid) {
-    c.status(400);
-    return '';
-  }
-  return sid;
+function decodedAddressParam(c: any): string {
+  return decodeURIComponent(c.req.param('address'));
 }
 
 const api = new Hono<{ Bindings: ApiEnv }>();
+
+const requireSession: MiddlewareHandler<{ Bindings: ApiEnv }> = async (c, next) => {
+  const sid = getSessionId(c);
+  if (!sid) {
+    return c.json({ error: 'Missing x-session-id' }, 400);
+  }
+  c.set('sessionId' as never, sid as never);
+  await next();
+};
 
 // ---- GET /api/config ----
 api.get('/config', (c) => {
@@ -56,7 +61,7 @@ api.get('/config', (c) => {
 
 // ---- GET /api/session ----
 api.get('/session', async (c) => {
-  let sid = sessionId(c);
+  let sid = getSessionId(c);
   if (!sid) {
     sid = crypto.randomUUID();
   }
@@ -65,18 +70,15 @@ api.get('/session', async (c) => {
 });
 
 // ---- GET /api/inboxes ----
-api.get('/inboxes', async (c) => {
-  const sid = requireSession(c);
-  if (!sid) return c.json({ error: 'Missing x-session-id' }, 400);
-
+api.get('/inboxes', requireSession, async (c) => {
+  const sid = c.get('sessionId' as never) as string;
   const inboxes = await getSessionInboxes(c.env.DB, sid);
   return c.json(inboxes);
 });
 
 // ---- POST /api/inboxes ----
-api.post('/inboxes', async (c) => {
-  const sid = requireSession(c);
-  if (!sid) return c.json({ error: 'Missing x-session-id' }, 400);
+api.post('/inboxes', requireSession, async (c) => {
+  const sid = c.get('sessionId' as never) as string;
 
   const body = await c.req.json().catch(() => ({}));
   const domains = getDomains(c.env);
@@ -85,7 +87,6 @@ api.post('/inboxes', async (c) => {
     ? requestedDomain
     : defaultDomain(c.env);
 
-  // Validate: reject unknown domains
   if (requestedDomain && !domains.includes(requestedDomain)) {
     return c.json({ error: `Invalid domain: ${requestedDomain}. Allowed: ${domains.join(', ')}` }, 400);
   }
@@ -102,10 +103,7 @@ api.post('/inboxes', async (c) => {
     );
   }
 
-  // Ensure inbox record exists
   await createInbox(c.env.DB, address);
-
-  // Link to session
   await linkInboxToSession(c.env.DB, sid, address);
 
   const inbox = await getInbox(c.env.DB, address);
@@ -113,23 +111,18 @@ api.post('/inboxes', async (c) => {
 });
 
 // ---- DELETE /api/inboxes/:address ----
-api.delete('/inboxes/:address', async (c) => {
-  const sid = requireSession(c);
-  if (!sid) return c.json({ error: 'Missing x-session-id' }, 400);
-
-  const address = decodeURIComponent(c.req.param('address'));
+api.delete('/inboxes/:address', requireSession, async (c) => {
+  const sid = c.get('sessionId' as never) as string;
+  const address = decodedAddressParam(c);
   await unlinkInboxFromSession(c.env.DB, sid, address);
   return c.json({ ok: true });
 });
 
 // ---- GET /api/inboxes/:address/messages ----
-api.get('/inboxes/:address/messages', async (c) => {
-  const sid = requireSession(c);
-  if (!sid) return c.json({ error: 'Missing x-session-id' }, 400);
+api.get('/inboxes/:address/messages', requireSession, async (c) => {
+  const sid = c.get('sessionId' as never) as string;
+  const address = decodedAddressParam(c);
 
-  const address = decodeURIComponent(c.req.param('address'));
-
-  // Must have inbox in session to read messages
   if (!(await isInboxInSession(c.env.DB, sid, address))) {
     return c.json({ error: 'Inbox not in this session' }, 403);
   }
