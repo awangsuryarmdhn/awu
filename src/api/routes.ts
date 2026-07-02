@@ -28,8 +28,13 @@ function defaultDomain(env: ApiEnv): string {
   return getDomains(env)[0] || 'example.com';
 }
 
+const SESSION_ID_RE = /^[a-f0-9\-]{36}$/i;
+
 function sessionId(c: any): string | null {
-  return (c.req.header('x-session-id') || '').trim() || null;
+  const raw = (c.req.header('x-session-id') || '').trim();
+  if (!raw) return null;
+  if (!SESSION_ID_RE.test(raw)) return null;
+  return raw;
 }
 
 function requireSession(c: any): string {
@@ -91,6 +96,15 @@ api.post('/inboxes', async (c) => {
   }
 
   const requested: string = (body.localPart || '').trim().toLowerCase();
+
+  if (requested) {
+    if (requested.length < 1 || requested.length > 64) {
+      return c.json({ error: 'Local part must be 1-64 characters' }, 400);
+    }
+    if (!/^[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?$/.test(requested)) {
+      return c.json({ error: 'Local part may only contain a-z, 0-9, dots, hyphens, underscores' }, 400);
+    }
+  }
 
   let address: string;
   if (requested) {
