@@ -19,6 +19,17 @@ export interface Session {
   created_at: string;
 }
 
+// ---- Generic D1 helpers ----
+
+async function rowExists(db: D1Database, sql: string, ...binds: string[]): Promise<boolean> {
+  const row = await db.prepare(sql).bind(...binds).first();
+  return !!row;
+}
+
+async function insertOrIgnore(db: D1Database, sql: string, ...binds: string[]): Promise<void> {
+  await db.prepare(sql).bind(...binds).run();
+}
+
 // ---- Inboxes ----
 
 export async function getInbox(db: D1Database, address: string): Promise<Inbox | null> {
@@ -26,12 +37,11 @@ export async function getInbox(db: D1Database, address: string): Promise<Inbox |
 }
 
 export async function createInbox(db: D1Database, address: string): Promise<void> {
-  await db.prepare('INSERT OR IGNORE INTO inboxes (address) VALUES (?)').bind(address).run();
+  await insertOrIgnore(db, 'INSERT OR IGNORE INTO inboxes (address) VALUES (?)', address);
 }
 
 export async function inboxExists(db: D1Database, address: string): Promise<boolean> {
-  const row = await db.prepare('SELECT 1 FROM inboxes WHERE address = ? LIMIT 1').bind(address).first();
-  return !!row;
+  return rowExists(db, 'SELECT 1 FROM inboxes WHERE address = ? LIMIT 1', address);
 }
 
 export async function getSessionInboxes(db: D1Database, sessionId: string): Promise<Inbox[]> {
@@ -75,12 +85,11 @@ export async function insertMessage(
 // ---- Sessions ----
 
 export async function ensureSession(db: D1Database, sessionId: string): Promise<void> {
-  await db.prepare('INSERT OR IGNORE INTO sessions (id) VALUES (?)').bind(sessionId).run();
+  await insertOrIgnore(db, 'INSERT OR IGNORE INTO sessions (id) VALUES (?)', sessionId);
 }
 
 export async function sessionExists(db: D1Database, sessionId: string): Promise<boolean> {
-  const row = await db.prepare('SELECT 1 FROM sessions WHERE id = ? LIMIT 1').bind(sessionId).first();
-  return !!row;
+  return rowExists(db, 'SELECT 1 FROM sessions WHERE id = ? LIMIT 1', sessionId);
 }
 
 // ---- Session-Inbox links ----
@@ -90,12 +99,12 @@ export async function linkInboxToSession(
   sessionId: string,
   address: string
 ): Promise<void> {
-  await db
-    .prepare(
-      'INSERT OR IGNORE INTO session_inboxes (session_id, inbox_address) VALUES (?, ?)'
-    )
-    .bind(sessionId, address)
-    .run();
+  await insertOrIgnore(
+    db,
+    'INSERT OR IGNORE INTO session_inboxes (session_id, inbox_address) VALUES (?, ?)',
+    sessionId,
+    address
+  );
 }
 
 export async function unlinkInboxFromSession(
@@ -114,9 +123,10 @@ export async function isInboxInSession(
   sessionId: string,
   address: string
 ): Promise<boolean> {
-  const row = await db
-    .prepare('SELECT 1 FROM session_inboxes WHERE session_id = ? AND inbox_address = ? LIMIT 1')
-    .bind(sessionId, address)
-    .first();
-  return !!row;
+  return rowExists(
+    db,
+    'SELECT 1 FROM session_inboxes WHERE session_id = ? AND inbox_address = ? LIMIT 1',
+    sessionId,
+    address
+  );
 }
