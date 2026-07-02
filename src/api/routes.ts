@@ -43,6 +43,11 @@ function requireSession(c: any): string {
 
 const api = new Hono<{ Bindings: ApiEnv }>();
 
+api.onError((err, c) => {
+  console.error('[api] Unhandled error:', err);
+  return c.json({ error: 'Internal server error' }, 500);
+});
+
 // ---- GET /api/config ----
 api.get('/config', (c) => {
   const domains = getDomains(c.env);
@@ -78,9 +83,14 @@ api.post('/inboxes', async (c) => {
   const sid = requireSession(c);
   if (!sid) return c.json({ error: 'Missing x-session-id' }, 400);
 
-  const body = await c.req.json().catch(() => ({}));
+  let body: Record<string, unknown>;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: 'Invalid JSON body' }, 400);
+  }
   const domains = getDomains(c.env);
-  const requestedDomain: string = (body.domain || '').trim().toLowerCase();
+  const requestedDomain: string = (typeof body.domain === 'string' ? body.domain : '').trim().toLowerCase();
   const domain = requestedDomain && domains.includes(requestedDomain)
     ? requestedDomain
     : defaultDomain(c.env);
@@ -90,7 +100,7 @@ api.post('/inboxes', async (c) => {
     return c.json({ error: `Invalid domain: ${requestedDomain}. Allowed: ${domains.join(', ')}` }, 400);
   }
 
-  const requested: string = (body.localPart || '').trim().toLowerCase();
+  const requested: string = (typeof body.localPart === 'string' ? body.localPart : '').trim().toLowerCase();
 
   let address: string;
   if (requested) {
@@ -109,7 +119,10 @@ api.post('/inboxes', async (c) => {
   await linkInboxToSession(c.env.DB, sid, address);
 
   const inbox = await getInbox(c.env.DB, address);
-  return c.json(inbox!, 201);
+  if (!inbox) {
+    return c.json({ error: 'Failed to create inbox' }, 500);
+  }
+  return c.json(inbox, 201);
 });
 
 // ---- DELETE /api/inboxes/:address ----
